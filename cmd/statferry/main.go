@@ -134,7 +134,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		logger.Info("automatic WAN and LAN mapping resolved")
 	}
 	var state *identity.Store
-	if settings.StandaloneSwitch() {
+	if settings.StandaloneSwitch() && settings.Companion.Profile == config.AggregationProfile {
+		state, err = identity.OpenAggregation(settings.Companion.StateDir, settings.UniFi.InformURL, settings.Companion.MAC)
+	} else if settings.StandaloneSwitch() {
 		state, err = identity.OpenCompanionWithMAC(settings.Companion.StateDir, settings.UniFi.InformURL, settings.Companion.MAC)
 	} else {
 		state, err = identity.Open(settings.UniFi.StateDir, settings.UniFi.InformURL)

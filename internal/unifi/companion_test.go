@@ -291,3 +291,70 @@ func TestCompanionPoETelemetry(t *testing.T) {
 		}
 	}
 }
+
+func TestAggregationLayout(t *testing.T) {
+	now := time.Unix(100, 0)
+	r := identity.Record{Model: identity.AggregationModel, Session: identity.Session{Adopted: true}}
+	ports := []config.LANPort{{Slot: 3, CounterSource: "sfptest", Uplink: true}}
+	data, err := buildCompanionPayload(r, adoptedKey, ports, true, now, now, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg struct {
+		Model, Uplink string
+		Ports         []map[string]any `json:"port_table"`
+	}
+	if err := json.Unmarshal(data, &msg); err != nil {
+		t.Fatal(err)
+	}
+	if msg.Model != "USL8A" || msg.Uplink != "eth2" || len(msg.Ports) != 8 {
+		t.Fatal(string(data))
+	}
+	for i, row := range msg.Ports {
+		if row["is_uplink"] != (i == 2) || row["media"] != "SFP+" || row["poe_caps"] != nil || row["up"] != nil {
+			t.Fatal(row)
+		}
+	}
+}
+
+func TestAggregationFiltersUpstreamClients(t *testing.T) {
+	now := time.Unix(100, 0)
+	tracker, err := telemetry.NewTracker(2 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker.Observe(telemetry.Sample{
+		ObservedAt: now,
+		Interfaces: []telemetry.Interface{
+			{Name: "upstream", LinkState: telemetry.LinkUp, LinkSpeedMbps: 10000, RXBytes: 123},
+			{Name: "downstream", LinkState: telemetry.LinkUp, LinkSpeedMbps: 10000},
+		},
+		WiredClients: []telemetry.WiredClient{
+			{MAC: "02:00:00:00:00:01", Interface: "upstream", VLAN: 10},
+			{MAC: "02:00:00:00:00:02", Interface: "downstream", VLAN: 20},
+		},
+	})
+	ports := []config.LANPort{{Slot: 1, CounterSource: "upstream", Uplink: true}, {Slot: 8, CounterSource: "downstream"}}
+	record := identity.Record{Model: identity.AggregationModel, Session: identity.Session{Adopted: true}}
+	data, err := buildCompanionPayload(record, adoptedKey, ports, true, now, now, tracker.Snapshot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var msg struct {
+		Ports []struct {
+			Speed   int        `json:"speed"`
+			RX      uint64     `json:"rx_bytes"`
+			Clients []wiredMAC `json:"mac_table"`
+		} `json:"port_table"`
+	}
+	if err := json.Unmarshal(data, &msg); err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.Ports) != 8 {
+		t.Fatal("expected eight ports")
+	}
+	up, down := msg.Ports[0], msg.Ports[7]
+	if up.RX != 123 || up.Speed != 10000 || up.Clients == nil || len(up.Clients) != 0 || len(down.Clients) != 1 || down.Clients[0].VLAN != 20 {
+		t.Fatalf("uplink %+v downstream %+v", up, down)
+	}
+}

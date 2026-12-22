@@ -246,3 +246,28 @@ func openTestStore(t *testing.T, dir string) *Store {
 	t.Cleanup(func() { store.Close() })
 	return store
 }
+
+func TestAggregationIdentityIsolation(t *testing.T) {
+	dir := t.TempDir()
+	const url = "http://192.0.2.10:8080/inform"
+	s, err := OpenAggregation(dir, url, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mac := s.Current().MAC
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := OpenCompanion(dir, url); err == nil {
+		f.Close()
+		t.Fatal("Flex accepted Aggregation state")
+	}
+	s, err = OpenAggregation(dir, url, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if s.Current().MAC != mac || s.Current().Model != AggregationModel {
+		t.Fatal("identity changed")
+	}
+}

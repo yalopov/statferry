@@ -191,7 +191,11 @@ func (c *Collector) Diagnose(parent context.Context, settings config.Config) []D
 		for _, port := range settings.Companion.Ports {
 			overridesOK = overridesOK && hasCounter(companionSlots[port.Slot-1])
 		}
-		msg := fmt.Sprintf("Flex LAN counters: %d/%d resolved slots available (slots %v)", usable, mapped, usableSlots)
+		label := "Flex LAN"
+		if settings.Companion.Profile == config.AggregationProfile {
+			label = "Aggregation"
+		}
+		msg := fmt.Sprintf("%s counters: %d/%d resolved slots available (slots %v)", label, usable, mapped, usableSlots)
 		add(mapped > 0 && usable == mapped && overridesOK, true, msg, msg+" (no usable map or missing configured source)")
 	}
 	if !available() {

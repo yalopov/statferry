@@ -27,13 +27,24 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 	fields := informIdentity(record, key, now)
 	fields["model_display"], fields["version"] = "Switch Flex 2.5G 8 PoE", companionFirmwareVersion
 	fields["hostname"], fields["ip"] = "StatFerry-LAN", "192.0.2.3"
+	aggregation := record.Model == identity.AggregationModel
+	count, uplink := companionPortCount, companionUplinkSlot
+	if aggregation {
+		fields["model_display"], fields["version"] = "Switch Aggregation", "7.2.123.0"
+		count, uplink = 8, 0
+		for _, port := range ports {
+			if port.Uplink {
+				uplink = port.Slot
+			}
+		}
+	}
 	uptimeSeconds := int64(max(now.Sub(started), 0) / time.Second)
 	fields["uptime"] = uptimeSeconds
 	if !record.Session.Adopted {
 		return json.Marshal(fields)
 	}
 	fields["name"] = "StatFerry LAN"
-	fields["ethernet_table"] = []map[string]any{{"mac": record.MAC, "name": "eth0", "num_port": companionPortCount}}
+	fields["ethernet_table"] = []map[string]any{{"mac": record.MAC, "name": "eth0", "num_port": count}}
 
 	var sources [8]string
 	for _, port := range ports {
@@ -49,10 +60,10 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 			fields["general_temperature"] = *measured.DeviceTemperatureC
 		}
 	}
-	if measured.Freshness == telemetry.Fresh && measured.PoEBudgetWatts != nil {
+	if !aggregation && measured.Freshness == telemetry.Fresh && measured.PoEBudgetWatts != nil {
 		fields["total_max_power"] = *measured.PoEBudgetWatts
 	}
-	if measured.CompanionLAN != nil {
+	if !aggregation && measured.CompanionLAN != nil {
 		sources = *measured.CompanionLAN
 	}
 	clients := make(map[string][]wiredMAC)
@@ -65,18 +76,20 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 			clients[client.Interface] = append(clients[client.Interface], row)
 		}
 	}
-	portTable := make([]map[string]any, 0, companionPortCount)
-	for slot := 1; slot <= companionPortCount; slot++ {
+	portTable := make([]map[string]any, 0, count)
+	for slot := 1; slot <= count; slot++ {
 		row := map[string]any{
 			"ifname": "eth" + strconv.Itoa(slot-1), "name": "Port " + strconv.Itoa(slot),
-			"port_idx": slot, "media": "2.5GbE", "is_uplink": slot == companionUplinkSlot,
+			"port_idx": slot, "media": "2.5GbE", "is_uplink": slot == uplink,
 		}
-		switch slot {
+		switch {
+		case aggregation:
+			row["media"] = "SFP+"
 		// The controller uses separate positions for the RJ45 and SFP+
 		// sides of the same combo uplink. Only the SFP+ side is linked.
-		case 9:
+		case slot == 9:
 			row["media"] = "10GbE"
-		case companionUplinkSlot:
+		case slot == companionUplinkSlot:
 			row["media"] = "SFP+"
 			if peerMAC != "" {
 				row["up"] = true
@@ -99,7 +112,7 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 						// to recover the port or a general health score.
 						row["error_disabled"], row["error_disabled_reason"] = true, 1
 					}
-					if stats.PoE != nil {
+					if !aggregation && stats.PoE != nil {
 						if stats.PoE.StandardPoE {
 							switch stats.PoE.ConfiguredMode {
 							case "auto-on":
@@ -123,13 +136,16 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 							row["poe_power"] = strconv.FormatFloat(*stats.PoE.Watts, 'f', -1, 64)
 						}
 					}
-					if stats.LinkState == telemetry.LinkUp && len(clients[source]) > 0 {
+					if slot != uplink && stats.LinkState == telemetry.LinkUp && len(clients[source]) > 0 {
 						row["mac_table"] = clients[source]
 					}
 				}
 			}
 		}
 		portTable = append(portTable, row)
+	}
+	if aggregation && uplink > 0 {
+		fields["uplink"] = "eth" + strconv.Itoa(uplink-1)
 	}
 	if peerMAC != "" {
 		// The configured adopted pair shares this RouterOS snapshot.

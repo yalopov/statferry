@@ -10,8 +10,11 @@ import (
 	"statferry/internal/identity"
 )
 
+const AggregationProfile = "usw-aggregation"
+
 // Companion enables an independently adopted device on the same controller.
 type Companion struct {
+	Profile       string         `yaml:"profile"`
 	Standalone    bool           `yaml:"standalone"`
 	MAC           string         `yaml:"mac"`
 	StateDir      string         `yaml:"state_dir"`
@@ -27,6 +30,7 @@ type LogicalUplink struct {
 }
 
 type LANPort struct {
+	Uplink        bool   `yaml:"uplink"`
 	Slot          int    `yaml:"slot"`
 	CounterSource string `yaml:"counter_source"`
 }
@@ -58,6 +62,10 @@ func (c Companion) validateWithDirectoryCheck(gatewayDir string, gatewayPorts []
 		}
 		sources[port.CounterSource] = true
 	}
+	if c.Profile != "" && (c.Profile != AggregationProfile || !c.Standalone) {
+		return errors.New("companion.profile only supports usw-aggregation in standalone mode")
+	}
+	uplinks := 0
 	var slots [9]bool
 	for _, port := range c.Ports {
 		if port.Slot < 1 || port.Slot > 8 || slots[port.Slot] {
@@ -66,7 +74,16 @@ func (c Companion) validateWithDirectoryCheck(gatewayDir string, gatewayPorts []
 		if !validCounterSource(port.CounterSource) || sources[port.CounterSource] {
 			return errors.New("companion.ports.counter_source must be a valid interface name and unique across both devices")
 		}
+		if port.Uplink {
+			uplinks++
+		}
 		slots[port.Slot], sources[port.CounterSource] = true, true
+	}
+	if c.Profile == AggregationProfile && uplinks != 1 {
+		return errors.New("usw-aggregation requires one mapped uplink")
+	}
+	if c.Profile == "" && uplinks != 0 {
+		return errors.New("physical uplink requires usw-aggregation")
 	}
 	if c.MAC != "" && !identity.ValidCompanionMAC(c.MAC) {
 		return errors.New("companion.mac must be a canonical nonzero unicast MAC address")
