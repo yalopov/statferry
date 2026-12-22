@@ -16,8 +16,9 @@ identities are excluded.
 
 Accept an advertised MAC chassis identifier as topology evidence, not
 authentication. Accept a locally assigned chassis identifier only when it
-is a valid unicast EUI-48 and agrees with both the observed source MAC and
-an advertised MAC-typed Port ID. Preserve safe advertised Port IDs as
+is a valid unicast EUI-48 and the observed source MAC matches the
+advertised MAC-typed Port ID. The chassis and port addresses may differ
+on gateways with per-port addresses. Preserve safe advertised Port IDs as
 opaque strings; a description is never used to infer a port number.
 
 Use only the current successful table. A positive advertised TTL caps
