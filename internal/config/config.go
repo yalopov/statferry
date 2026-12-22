@@ -105,6 +105,11 @@ func readConfig(path string) (Config, error) {
 	return parsed, nil
 }
 
+// StandaloneSwitch reports whether only the Flex session should run.
+func (c Config) StandaloneSwitch() bool {
+	return c.Companion != nil && c.Companion.Standalone
+}
+
 func (c Config) validate() error {
 	if profile := c.RouterOS.PoECapabilityProfile; profile != "" &&
 		(profile != PoEProfileRB5009UPr48V || !c.RouterOS.PoEInventory || c.Companion == nil) {
@@ -125,7 +130,14 @@ func (c Config) validate() error {
 	if c.Polling.Timeout < 100*time.Millisecond || c.Polling.Timeout > c.Polling.Interval {
 		return errors.New("polling.timeout must be at least 100ms and no longer than polling.interval")
 	}
-	if err := validatePorts(c.Ports, c.Companion != nil); err != nil {
+	if c.StandaloneSwitch() {
+		if len(c.Companion.Ports) == 0 {
+			return errors.New("companion.standalone requires explicit companion.ports")
+		}
+		if c.UniFi.StateDir != "" || len(c.Ports) > 0 || c.Companion.LogicalUplink != nil || c.ReportWANMedia || c.ReportWANLease || c.WANMonitor != nil || c.IPFIX != nil || c.SNMP != nil || c.UniFi.VirtualWANReassignment {
+			return errors.New("companion.standalone cannot use gateway state, ports, logical uplink, WAN, IPFIX or SNMP settings")
+		}
+	} else if err := validatePorts(c.Ports, c.Companion != nil); err != nil {
 		return err
 	}
 	if c.ReportWANLease {
@@ -164,6 +176,9 @@ func (c Config) validate() error {
 	}
 	if _, _, err := c.RouterOS.Credentials(); err != nil {
 		return err
+	}
+	if c.StandaloneSwitch() {
+		return nil
 	}
 	if !filepath.IsAbs(c.UniFi.StateDir) || filepath.Clean(c.UniFi.StateDir) == string(filepath.Separator) {
 		return errors.New("unifi.state_dir must be an absolute path to a dedicated directory")

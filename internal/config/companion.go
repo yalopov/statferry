@@ -10,8 +10,9 @@ import (
 	"statferry/internal/identity"
 )
 
-// Companion enables a second, independently adopted device on the same controller.
+// Companion enables an independently adopted device on the same controller.
 type Companion struct {
+	Standalone    bool           `yaml:"standalone"`
 	MAC           string         `yaml:"mac"`
 	StateDir      string         `yaml:"state_dir"`
 	Ports         []LANPort      `yaml:"ports"`
@@ -40,7 +41,7 @@ func (c Companion) validate(gatewayDir string, gatewayPorts []Port) error {
 	if !filepath.IsAbs(c.StateDir) || filepath.Clean(c.StateDir) == string(filepath.Separator) {
 		return errors.New("companion.state_dir must be an absolute path to a dedicated directory")
 	}
-	if !separateStateDirectories(gatewayDir, c.StateDir) {
+	if !c.Standalone && !separateStateDirectories(gatewayDir, c.StateDir) {
 		return errors.New("unifi.state_dir and companion.state_dir must be separate existing directories")
 	}
 	if !writableDirectory(c.StateDir) {
