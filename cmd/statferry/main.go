@@ -79,6 +79,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		logger.Error("configuration rejected", "reason", err.Error())
 		return 1
 	}
+	if settings.StandaloneSwitch() && (*reportWANMedia || *compareSNMP) {
+		logger.Error("gateway option unavailable in standalone switch mode")
+		return 1
+	}
 	if *check {
 		fmt.Fprintln(stdout, "Configuration and local mounts are valid.")
 		return 0
@@ -104,7 +108,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}
 	settings.ReportWANMedia = settings.ReportWANMedia || *reportWANMedia
 	var autoMapping *routeros.AutoMapping
-	if len(settings.Ports) == 0 && !*initCompanion {
+	if settings.AutomaticGateway() && !*initCompanion {
 		discovery, err := routeros.New(settings.RouterOS, settings.Polling)
 		if err != nil {
 			logger.Error("automatic mapping failed", "reason", err.Error())
@@ -129,7 +133,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		autoMapping = &mapping
 		logger.Info("automatic WAN and LAN mapping resolved")
 	}
-	state, err := identity.Open(settings.UniFi.StateDir, settings.UniFi.InformURL)
+	var state *identity.Store
+	if settings.StandaloneSwitch() {
+		state, err = identity.OpenCompanionWithMAC(settings.Companion.StateDir, settings.UniFi.InformURL, settings.Companion.MAC)
+	} else {
+		state, err = identity.Open(settings.UniFi.StateDir, settings.UniFi.InformURL)
+	}
 	if err != nil {
 		logger.Error("identity state rejected", "reason", err.Error())
 		return 1
@@ -137,7 +146,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	var runErr error
 	if autoMapping != nil {
 		runErr = selectAutomaticWANSlot(state, &settings)
-	} else if !*initCompanion {
+	} else if !*initCompanion && !settings.StandaloneSwitch() {
 		runErr = state.ClearAutomaticWANLayout()
 	}
 	if runErr != nil {
@@ -145,7 +154,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		logger.Error("gateway layout rejected", "reason", runErr.Error())
 		return 1
 	}
-	if *initCompanion {
+	if *initCompanion && !settings.StandaloneSwitch() {
 		var companion *identity.Store
 		companion, runErr = openCompanion(*settings.Companion, state.Current())
 		if runErr == nil {
@@ -154,7 +163,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	} else if *synthetic {
 		logger.Info("service started", "telemetry", "synthetic", "version", version)
 		runErr = unifi.New(state, settings.Ports).Run(ctx, logger, settings.UniFi.InformInterval)
-	} else {
+	} else if !*initCompanion {
 		runErr = runMeasured(ctx, settings, state, logger, *tracePortSpeed, autoMapping, version)
 	}
 	closeErr := state.Close()
@@ -189,7 +198,7 @@ func selectAutomaticWANSlot(state *identity.Store, settings *config.Config) erro
 
 func runMeasured(ctx context.Context, settings config.Config, state *identity.Store, logger *slog.Logger, tracePortSpeed bool, autoMapping *routeros.AutoMapping, version string) error {
 	var companionState *identity.Store
-	if settings.Companion != nil {
+	if settings.Companion != nil && !settings.StandaloneSwitch() {
 		var err error
 		companionState, err = openCompanion(*settings.Companion, state.Current())
 		if err != nil {
@@ -224,8 +233,10 @@ func runMeasured(ctx context.Context, settings config.Config, state *identity.St
 		collector.ObserveAutoMapping(*autoMapping)
 	}
 	identities := []string{state.Current().MAC}
-	if companionState != nil {
+	if companionState != nil || settings.StandaloneSwitch() {
 		collector.ObserveCompanionLAN(settings.Companion.Ports, settings.Ports)
+	}
+	if companionState != nil {
 		identities = append(identities, companionState.Current().MAC)
 	}
 	collector.ObserveLLDPOn(settings.Ports, identities...)
@@ -293,8 +304,13 @@ func runMeasured(ctx context.Context, settings config.Config, state *identity.St
 		}
 		return current
 	}
-	client := unifi.NewWithTelemetry(state, settings.Ports, snapshot)
-	client.ConfigureVirtualWAN(settings.Companion != nil && settings.Companion.LogicalUplink != nil)
+	var client *unifi.Client
+	if settings.StandaloneSwitch() {
+		client = unifi.NewCompanion(state, *settings.Companion, snapshot)
+	} else {
+		client = unifi.NewWithTelemetry(state, settings.Ports, snapshot)
+		client.ConfigureVirtualWAN(settings.Companion != nil && settings.Companion.LogicalUplink != nil)
+	}
 	pollCtx, stopPolling := context.WithCancel(ctx)
 	var workers sync.WaitGroup
 	logger.Info("service started", "telemetry", "measured", "version", version)

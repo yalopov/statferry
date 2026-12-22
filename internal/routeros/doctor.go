@@ -79,10 +79,10 @@ func (c *Collector) Diagnose(parent context.Context, settings config.Config) []D
 			}
 		}
 	}
-	add(err == nil && physicalCount > 0, len(settings.Ports) == 0,
+	add(err == nil && physicalCount > 0, settings.AutomaticGateway(),
 		fmt.Sprintf("Ethernet inventory: %d unambiguous ports, %d link up", physicalCount, upCount),
 		"Ethernet inventory unavailable or no unambiguous physical ports")
-	if !available() && len(settings.Ports) == 0 {
+	if !available() && settings.AutomaticGateway() {
 		return append(checks, DoctorCheck{"FAIL", "RouterOS session ended before required automatic mapping validation"})
 	}
 
@@ -90,11 +90,16 @@ func (c *Collector) Diagnose(parent context.Context, settings config.Config) []D
 	if available() {
 		routes = s.discoveryRoutes()
 	}
-	add(routes != nil, len(settings.Ports) == 0, "Active IPv4 main route table read accepted", "Active IPv4 main routes unavailable or malformed")
+	add(routes != nil, settings.AutomaticGateway(), "Active IPv4 main route table read accepted", "Active IPv4 main routes unavailable or malformed")
 
 	gateway := settings.Ports
 	companionSlots := [8]string{}
-	if len(gateway) == 0 {
+	if settings.StandaloneSwitch() {
+		checks = append(checks, DoctorCheck{"PASS", "Standalone switch port mapping selected"})
+		for _, port := range settings.Companion.Ports {
+			companionSlots[port.Slot-1] = port.CounterSource
+		}
+	} else if settings.AutomaticGateway() {
 		bridge := ""
 		if settings.Companion != nil && settings.Companion.WiredClients != nil {
 			bridge = settings.Companion.WiredClients.Bridge

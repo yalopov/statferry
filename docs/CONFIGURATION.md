@@ -305,3 +305,37 @@ current poll has a reachable neighbor on the directly connected subnet.
 A permanent ARP entry or a DHCP lease alone does not prove that a client is
 active. StatFerry does not keep a history of these observations. See
 [ADR 0007](adr/0007-publish-wired-clients-from-bridge-hosts.md).
+
+## Experimental standalone switch
+
+For a switch-only lab, retain the quick start RouterOS and polling blocks.
+Replace the UniFi and top-level ports blocks with the following example.
+Use a fresh, private writable directory for the single switch identity.
+
+```yaml
+unifi:
+  inform_url: http://192.0.2.10:8080/inform
+companion:
+  standalone: true
+  state_dir: /var/lib/statferry-lan
+  ports:
+    - {slot: 8, counter_source: sfp-sfpplus8}
+  wired_clients:
+    bridge: lab-bridge
+    untagged_vlan: 1
+```
+
+Use current RouterOS interface names. The optional wired_clients block
+requires the actual bridge and a verified VLAN for untagged clients.
+Leave the physical upstream interface out of the LAN mappings so that
+clients behind the gateway are not attributed to a downstream port.
+This mode retains the Flex profile and its port labels. It does not model
+an eight-port SFP+ switch or establish a physical uplink in UniFi.
+
+Omit unifi.state_dir, gateway ports, logical_uplink, WAN settings, IPFIX
+and SNMP comparison. Run -check, then optionally -init-companion to create
+only the switch identity offline. Start without flags other than -config
+for measured operation. Verify on an isolated test site that only the
+switch appears, adopt it, restart with the same volume and check that
+the same switch reconnects. Live controller compatibility is unverified.
+Keep the volume separate from any paired installation.

@@ -952,3 +952,54 @@ func TestMeasuredRB5009CompanionAutomapping(t *testing.T) {
 		}
 	}
 }
+
+func TestStandaloneSwitch(t *testing.T) {
+	dir, cfg := configFixture(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var informs atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer cancel()
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		packet, err := wire.Decode(body, wire.DefaultKey)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		var message struct {
+			Model string `json:"model"`
+		}
+		if json.Unmarshal(packet.Payload, &message) != nil || message.Model != identity.CompanionModel {
+			t.Errorf("unexpected model %q", message.Model)
+		}
+		informs.Add(1)
+	}))
+	defer server.Close()
+	cfg, _, _ = strings.Cut(cfg, "  state_dir:")
+	cfg = strings.Replace(cfg, "http://192.0.2.10:8080", server.URL, 1)
+	cfg = strings.Replace(cfg, privateMarker+".example:8729", "127.0.0.1:1", 1)
+	cfg += fmt.Sprintf("companion:\n  standalone: true\n  state_dir: %q\n", filepath.Join(dir, "state"))
+	path := writeFixture(t, dir, "standalone.yaml", []byte(cfg))
+	if _, err := config.Load(path); err == nil {
+		t.Fatal("accepted missing switch ports")
+	}
+	cfg += "  ports:\n    - {slot: 8, counter_source: sfp-sfpplus8}\n"
+	writeFixture(t, dir, "bad.yaml", []byte(cfg+"ports: [{slot: 5, role: wan, counter_source: wan-test}]\n"))
+	if _, err := config.Load(filepath.Join(dir, "bad.yaml")); err == nil {
+		t.Fatal("accepted gateway ports")
+	}
+	writeFixture(t, dir, "standalone.yaml", []byte(cfg))
+	for _, args := range [][]string{{"-init-companion", "-config", path}, {"-config", path}} {
+		var logs bytes.Buffer
+		if code := run(ctx, args, io.Discard, &logs); code != 0 {
+			t.Fatalf("exit %d: %s", code, logs.String())
+		}
+	}
+	if informs.Load() != 1 {
+		t.Fatalf("got %d switch informs", informs.Load())
+	}
+}
