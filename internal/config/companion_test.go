@@ -32,15 +32,15 @@ func TestCompanionMappingAndStateIsolation(t *testing.T) {
 		ports []LANPort
 		valid bool
 	}{
-		{"distinct sources", companionDir, []LANPort{{2, "lan-a"}, {8, "lan-b"}}, true},
-		{"first LAN position", companionDir, []LANPort{{1, "lan-a"}}, true},
-		{"combo position", companionDir, []LANPort{{9, "lan-a"}}, false},
-		{"repeated position", companionDir, []LANPort{{2, "lan-a"}, {2, "lan-b"}}, false},
-		{"repeated LAN source", companionDir, []LANPort{{2, "lan-a"}, {8, "lan-a"}}, false},
-		{"repeated WAN source", companionDir, []LANPort{{2, "wan-test"}}, false},
+		{"distinct sources", companionDir, []LANPort{{Slot: 2, CounterSource: "lan-a"}, {Slot: 8, CounterSource: "lan-b"}}, true},
+		{"first LAN position", companionDir, []LANPort{{Slot: 1, CounterSource: "lan-a"}}, true},
+		{"combo position", companionDir, []LANPort{{Slot: 9, CounterSource: "lan-a"}}, false},
+		{"repeated position", companionDir, []LANPort{{Slot: 2, CounterSource: "lan-a"}, {Slot: 2, CounterSource: "lan-b"}}, false},
+		{"repeated LAN source", companionDir, []LANPort{{Slot: 2, CounterSource: "lan-a"}, {Slot: 8, CounterSource: "lan-a"}}, false},
+		{"repeated WAN source", companionDir, []LANPort{{Slot: 2, CounterSource: "wan-test"}}, false},
 		{"automatic mapping", companionDir, nil, true},
-		{"state alias", alias, []LANPort{{2, "lan-a"}}, false},
-		{"nested state", nested, []LANPort{{2, "lan-a"}}, false},
+		{"state alias", alias, []LANPort{{Slot: 2, CounterSource: "lan-a"}}, false},
+		{"nested state", nested, []LANPort{{Slot: 2, CounterSource: "lan-a"}}, false},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			cfg := Companion{StateDir: fixture.dir, Ports: fixture.ports}
@@ -87,6 +87,16 @@ func TestLogicalUplinkConfiguration(t *testing.T) {
 		cfg.LogicalUplink.CompanionMAC = mac
 		if err := cfg.validate(gatewayDir, wan); err == nil {
 			t.Errorf("accepted invalid companion identity %q", mac)
+		}
+	}
+}
+
+func TestAggregationUplink(t *testing.T) {
+	c := Companion{Standalone: true, Profile: AggregationProfile, StateDir: t.TempDir(), Ports: []LANPort{{Slot: 1, CounterSource: "a"}, {Slot: 2, CounterSource: "b"}}}
+	for _, tc := range []struct{ first, second, valid bool }{{false, false, false}, {true, false, true}, {true, true, false}} {
+		c.Ports[0].Uplink, c.Ports[1].Uplink = tc.first, tc.second
+		if err := c.validate("", nil); (err == nil) != tc.valid {
+			t.Fatalf("%+v: %v", tc, err)
 		}
 	}
 }

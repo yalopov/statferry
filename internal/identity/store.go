@@ -18,12 +18,13 @@ import (
 )
 
 const (
-	Model          = "UXGA6AA"
-	CompanionModel = "USWED37"
-	recordName     = "identity.json"
-	lockName       = ".identity.lock"
-	version        = 1
-	recordLimit    = 4096
+	Model            = "UXGA6AA"
+	CompanionModel   = "USWED37"
+	AggregationModel = "USL8A"
+	recordName       = "identity.json"
+	lockName         = ".identity.lock"
+	version          = 1
+	recordLimit      = 4096
 )
 
 type Mode string
@@ -90,6 +91,14 @@ func OpenCompanionWithMAC(dir, informURL, mac string) (*Store, error) {
 		return nil, ErrInvalid
 	}
 	return open(dir, informURL, CompanionModel, mac)
+}
+
+// OpenAggregation keeps the eight-port switch identity distinct from Flex.
+func OpenAggregation(dir, informURL, mac string) (*Store, error) {
+	if mac != "" && !ValidCompanionMAC(mac) {
+		return nil, ErrInvalid
+	}
+	return open(dir, informURL, AggregationModel, mac)
 }
 
 func open(dir, informURL, model, explicitMAC string) (*Store, error) {
@@ -206,10 +215,14 @@ func newRecord(informURL, model string) Record {
 	}
 }
 
+func (r Record) IsSwitch() bool {
+	return r.Model == CompanionModel || r.Model == AggregationModel
+}
+
 func (r Record) valid(explicitCompanion bool) bool {
 	mac, err := net.ParseMAC(r.MAC)
-	return err == nil && len(mac) == 6 && (mac[0]&3 == 2 || (explicitCompanion && r.Model == CompanionModel && ValidCompanionMAC(r.MAC))) && mac.String() == r.MAC &&
-		r.Serial == hex.EncodeToString(mac) && (r.Model == Model || r.Model == CompanionModel) && r.Version == version &&
+	return err == nil && len(mac) == 6 && (mac[0]&3 == 2 || (explicitCompanion && r.IsSwitch() && ValidCompanionMAC(r.MAC))) && mac.String() == r.MAC &&
+		r.Serial == hex.EncodeToString(mac) && (r.Model == Model || r.IsSwitch()) && r.Version == version &&
 		r.InformURL != "" && len(r.InformURL) <= 2048 && r.Session.valid() && (r.Model == Model || r.Session.VirtualWANSlot == 0)
 }
 

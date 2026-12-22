@@ -232,3 +232,36 @@ for measured operation. Verify on an isolated test site that only the
 switch appears, adopt it, restart with the same volume and check that
 the same switch reconnects. Live controller compatibility is unverified.
 Keep the volume separate from any paired installation.
+
+### Eight-port SFP+ switch
+
+For a standalone switch with eight SFP+ positions, replace the companion
+block above with this example. Enable routeros.port_speed for measured
+link speeds. Supply current RouterOS interface names and select exactly
+one port with uplink set to true. The remaining ports are optional.
+
+```yaml
+companion:
+  standalone: true
+  profile: usw-aggregation
+  state_dir: /var/lib/statferry-lan
+  ports:
+    - {slot: 1, counter_source: sfp-sfpplus1, uplink: true}
+    - {slot: 2, counter_source: sfp-sfpplus2}
+    - {slot: 3, counter_source: sfp-sfpplus3}
+    - {slot: 4, counter_source: sfp-sfpplus4}
+    - {slot: 5, counter_source: sfp-sfpplus5}
+    - {slot: 6, counter_source: sfp-sfpplus6}
+    - {slot: 7, counter_source: sfp-sfpplus7}
+    - {slot: 8, counter_source: sfp-sfpplus8}
+  wired_clients:
+    bridge: lab-bridge
+    untagged_vlan: 1
+```
+
+The uplink keeps its traffic counters and link measurements. Its client
+table stays empty to avoid reporting upstream devices as local clients.
+A port flag alone does not establish a topology peer. Use a new state
+volume when switching profiles. Keep the old volume to restore the
+previous identity. The management Ethernet port is outside this profile.
+See the [isolated test results](adr/0020-aggregation-profile.md).

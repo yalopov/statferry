@@ -160,7 +160,7 @@ func (c *Client) exchange(ctx context.Context, now time.Time) error {
 	canReassign := c.canReassignWAN(record, measured)
 	wanSlot := c.virtualWANPort.Slot
 	storedSlot := record.Session.VirtualWANSlot
-	if record.Model == identity.CompanionModel {
+	if record.IsSwitch() {
 		payload, err = buildCompanionPayload(record, key, c.lanPorts, c.wiredClients, c.started, now, snapshot, peerMAC)
 	} else {
 		ports := c.ports
@@ -193,7 +193,7 @@ func (c *Client) exchange(ctx context.Context, now time.Time) error {
 	}
 	req.Header.Set("Content-Type", "application/x-binary")
 	if trace {
-		c.tracePortSpeeds(now, measured, payload, record.Model == identity.CompanionModel)
+		c.tracePortSpeeds(now, measured, payload, record.IsSwitch())
 	}
 	c.wanReassignmentOffered = c.wanReassignmentOffered || canReassign
 	resp, err := c.http.Do(req)
