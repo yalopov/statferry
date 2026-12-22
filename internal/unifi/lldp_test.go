@@ -91,3 +91,36 @@ func TestMeasuredLLDPWithdrawalAndLogicalPeer(t *testing.T) {
 	tracker.Observe(sample)
 	check(sample.ObservedAt, 1, true) // Empty or rejected optional poll withdraws LLDP only.
 }
+
+func TestAggregationMeasuredUplink(t *testing.T) {
+	now := time.Unix(100, 0)
+	tracker, err := telemetry.NewTracker(2 * time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tracker.Observe(telemetry.Sample{ObservedAt: now, Interfaces: []telemetry.Interface{{Name: "fiber", LinkState: telemetry.LinkUp, LinkSpeedMbps: 10000}}, LLDPNeighbors: []telemetry.LLDPNeighbor{{Interface: "fiber", Chassis: "02:00:00:00:01:01", PortID: "02:00:00:00:01:06", ValidUntil: now.Add(time.Minute)}}})
+	record := identity.Record{Model: identity.AggregationModel, Session: identity.Session{Adopted: true}}
+	ports := []config.LANPort{{Slot: 3, CounterSource: "fiber", Uplink: true}}
+	for _, elapsed := range []time.Duration{0, 3 * time.Second} {
+		data, err := buildCompanionPayload(record, adoptedKey, ports, false, now, now.Add(elapsed), tracker.Snapshot, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct {
+			Interfaces []map[string]any `json:"if_table"`
+			Peers      []map[string]any `json:"lldp_table"`
+		}
+		if err := json.Unmarshal(data, &m); err != nil {
+			t.Fatal(err)
+		}
+		if elapsed > 0 {
+			if len(m.Interfaces)+len(m.Peers) != 0 {
+				t.Fatal("stale uplink measurements")
+			}
+			continue
+		}
+		if len(m.Interfaces) != 1 || m.Interfaces[0]["name"] != "eth2" || m.Interfaces[0]["speed"] != float64(10000) || len(m.Peers) != 1 || m.Peers[0]["local_port_idx"] != float64(3) {
+			t.Fatalf("unexpected uplink: %+v", m)
+		}
+	}
+}

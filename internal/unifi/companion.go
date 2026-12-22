@@ -145,7 +145,13 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 		portTable = append(portTable, row)
 	}
 	if aggregation && uplink > 0 {
-		fields["uplink"] = "eth" + strconv.Itoa(uplink-1)
+		name := "eth" + strconv.Itoa(uplink-1)
+		fields["uplink"] = name
+		if stats, ok := measured.Interface(sources[uplink-1]); ok && measured.Freshness == telemetry.Fresh {
+			row := map[string]any{"name": name, "mac": record.MAC, "num_port": 1}
+			addPortStats(row, stats)
+			fields["if_table"] = []map[string]any{row}
+		}
 	}
 	if peerMAC != "" {
 		// The configured adopted pair shares this RouterOS snapshot.

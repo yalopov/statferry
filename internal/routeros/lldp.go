@@ -47,7 +47,9 @@ func parseLLDP(fields map[string]string, observedAt time.Time) (telemetry.LLDPNe
 		default:
 			return telemetry.LLDPNeighbor{}, false
 		}
-		if !sourceOK || !remoteOK || source != chassis || remote != chassis {
+		// A gateway can advertise its base MAC as the local chassis ID
+		// while transmitting from a distinct per-port MAC.
+		if !sourceOK || !remoteOK || source != remote {
 			return telemetry.LLDPNeighbor{}, false
 		}
 	default:

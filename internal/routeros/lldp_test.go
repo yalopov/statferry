@@ -23,6 +23,7 @@ func TestParseDetailedLLDP(t *testing.T) {
 		{"observed AP shape", nil, true},
 		{"documented numeric subtypes", map[string]string{"lldp-chassis-id-subtype": "7", "lldp-port-id-subtype": "3"}, true},
 		{"explicit MAC chassis with unrelated frame source and opaque port", map[string]string{"lldp-chassis-id-subtype": "4", "mac-address": "02:ab:00:00:01:09", "lldp-port-id-subtype": "local", "lldp-port-id": "switch slot/7"}, true},
+		{"local chassis with separate port MAC", map[string]string{"mac-address": "02:ab:00:00:01:07", "lldp-port-id": "02:ab:00:00:01:07"}, true},
 		{"local frame mismatch", map[string]string{"mac-address": "02:ab:00:00:01:09"}, false},
 		{"local port mismatch", map[string]string{"lldp-port-id": "02:ab:00:00:01:09"}, false},
 		{"local requires typed remote MAC", map[string]string{"lldp-port-id-subtype": "local"}, false},
