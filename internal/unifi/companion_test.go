@@ -358,3 +358,20 @@ func TestAggregationFiltersUpstreamClients(t *testing.T) {
 		t.Fatalf("uplink %+v downstream %+v", up, down)
 	}
 }
+
+func TestStandaloneMetadata(t *testing.T) {
+	now := time.Now()
+	cfg := config.Companion{Standalone: true, ManagementIP: "192.0.2.45", Hostname: "lab-switch"}
+	record := identity.Record{Model: identity.AggregationModel, Session: identity.Session{Adopted: true}}
+	snapshot := func(time.Time) telemetry.Snapshot {
+		return telemetry.Snapshot{Freshness: telemetry.Fresh, Resources: &telemetry.Resources{CPUPercent: 12, MemoryTotalBytes: 1024, MemoryFreeBytes: 512}}
+	}
+	data, err := buildSwitchPayload(record, adoptedKey, nil, false, now, now, snapshot, "", cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]any
+	if json.Unmarshal(data, &result) != nil || result["ip"] != cfg.ManagementIP || result["hostname"] != cfg.Hostname || result["system-stats"] == nil {
+		t.Fatal("missing metadata")
+	}
+}

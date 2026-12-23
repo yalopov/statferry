@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,10 @@ const AggregationProfile = "usw-aggregation"
 
 // Companion enables an independently adopted device on the same controller.
 type Companion struct {
+	ManagementIP  string         `yaml:"management_ip"`
+	Hostname      string         `yaml:"hostname"`
+	CRS309Uplink  int            `yaml:"crs309_uplink"`
+	MetricsListen string         `yaml:"metrics_listen"`
 	Profile       string         `yaml:"profile"`
 	Standalone    bool           `yaml:"standalone"`
 	MAC           string         `yaml:"mac"`
@@ -65,6 +70,27 @@ func (c Companion) validateWithDirectoryCheck(gatewayDir string, gatewayPorts []
 	if c.Profile != "" && (c.Profile != AggregationProfile || !c.Standalone) {
 		return errors.New("companion.profile only supports usw-aggregation in standalone mode")
 	}
+	if !c.Standalone && (c.ManagementIP != "" || c.Hostname != "" || c.MetricsListen != "") {
+		return errors.New("switch metadata and metrics require standalone mode")
+	}
+	if c.ManagementIP != "" {
+		ip, err := netip.ParseAddr(c.ManagementIP)
+		if err != nil || !ip.Is4() || !ip.IsGlobalUnicast() {
+			return errors.New("companion.management_ip requires a unicast IPv4 address")
+		}
+	}
+	if c.Hostname != "" && (!validHost(c.Hostname) || strings.Contains(c.Hostname, ".")) {
+		return errors.New("companion.hostname requires a single DNS label")
+	}
+	if c.MetricsListen != "" {
+		addr, err := netip.ParseAddrPort(c.MetricsListen)
+		if err != nil || addr.Port() == 0 || addr.Addr().IsMulticast() {
+			return errors.New("companion.metrics_listen requires a bind IP and port")
+		}
+	}
+	if c.CRS309Uplink != 0 && (c.Profile != AggregationProfile || len(c.Ports) != 0 || c.CRS309Uplink < 1 || c.CRS309Uplink > 8) {
+		return errors.New("crs309_uplink requires usw-aggregation, a slot from 1 to 8 and no explicit ports")
+	}
 	uplinks := 0
 	var slots [9]bool
 	for _, port := range c.Ports {
@@ -79,7 +105,7 @@ func (c Companion) validateWithDirectoryCheck(gatewayDir string, gatewayPorts []
 		}
 		slots[port.Slot], sources[port.CounterSource] = true, true
 	}
-	if c.Profile == AggregationProfile && uplinks != 1 {
+	if c.Profile == AggregationProfile && c.CRS309Uplink == 0 && uplinks != 1 {
 		return errors.New("usw-aggregation requires one mapped uplink")
 	}
 	if c.Profile == "" && uplinks != 0 {

@@ -34,7 +34,7 @@ func (s session) observePhysicalLinks(interfaces []telemetry.Interface, sources 
 		if !sfpWAN && !(reportMedia && port.Name == wanSource) && !slices.Contains(sources, port.Name) {
 			continue
 		}
-		if sfpWAN {
+		if (sfpWAN || (wanSource == "" && reportMedia)) && !strings.Contains(projection, "sfp-module-present") {
 			projection += ",sfp-module-present,sfp-rx-power,sfp-tx-power,sfp-temperature,sfp-vendor-name"
 		}
 		selected[port.Name] = port
@@ -70,7 +70,7 @@ func (s session) observePhysicalLinks(interfaces []telemetry.Interface, sources 
 		case "false":
 			link.duplex = telemetry.DuplexHalf
 		}
-		if name == wanSource && port.wanMedia() == telemetry.PortMediaSFPPlus {
+		if (name == wanSource || (wanSource == "" && reportMedia)) && port.wanMedia() == telemetry.PortMediaSFPPlus {
 			link.sfp = sfpObservation(fields)
 		}
 		links[name] = link
@@ -91,8 +91,8 @@ func (s session) observePhysicalLinks(interfaces []telemetry.Interface, sources 
 			if reportMedia || media == telemetry.PortMediaSFPPlus {
 				iface.WANMedia = media
 			}
-			iface.SFP = link.sfp
 		}
+		iface.SFP = link.sfp
 	}
 }
 

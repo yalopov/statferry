@@ -35,6 +35,7 @@ type Client struct {
 	virtualWANLAN          config.Port
 	wanReassignmentOffered bool
 	reserveUplink          bool
+	switchSettings         config.Companion
 	lanPorts               []config.LANPort
 	wiredClients           bool
 	logicalPeer            func(identity.Record) string
@@ -59,6 +60,7 @@ func NewWithTelemetry(state *identity.Store, ports []config.Port, snapshot func(
 // NewCompanion shares the telemetry source while keeping a separate session.
 func NewCompanion(state *identity.Store, settings config.Companion, snapshot func(time.Time) telemetry.Snapshot) *Client {
 	client := newClient(state, snapshot)
+	client.switchSettings = settings
 	client.lanPorts = slices.Clone(settings.Ports)
 	client.wiredClients = settings.WiredClients != nil
 	return client
@@ -161,7 +163,7 @@ func (c *Client) exchange(ctx context.Context, now time.Time) error {
 	wanSlot := c.virtualWANPort.Slot
 	storedSlot := record.Session.VirtualWANSlot
 	if record.IsSwitch() {
-		payload, err = buildCompanionPayload(record, key, c.lanPorts, c.wiredClients, c.started, now, snapshot, peerMAC)
+		payload, err = buildSwitchPayload(record, key, c.lanPorts, c.wiredClients, c.started, now, snapshot, peerMAC, c.switchSettings)
 	} else {
 		ports := c.ports
 		virtualWAN := wanSlot != 0 && (canReassign || storedSlot != 0)

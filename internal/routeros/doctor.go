@@ -209,7 +209,7 @@ func (c *Collector) Diagnose(parent context.Context, settings config.Config) []D
 		if !slices.ContainsFunc(gateway, func(port config.Port) bool { return port.Role == "wan" && port.CounterSource == source }) {
 			source = ""
 		}
-		s.observePhysicalLinks(interfaces, mappedSources, source, settings.ReportWANMedia, inventory)
+		s.observePhysicalLinks(interfaces, mappedSources, source, settings.ReportWANMedia || settings.StandaloneSwitch(), inventory)
 		speeds, optics := 0, 0
 		if available() {
 			for _, iface := range interfaces {

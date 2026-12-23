@@ -151,7 +151,7 @@ func (c Config) validateWithDirectoryCheck(directoryCheck func(string) bool) err
 		return errors.New("polling.timeout must be at least 100ms and no longer than polling.interval")
 	}
 	if c.StandaloneSwitch() {
-		if len(c.Companion.Ports) == 0 {
+		if len(c.Companion.Ports) == 0 && c.Companion.CRS309Uplink == 0 {
 			return errors.New("companion.standalone requires explicit companion.ports")
 		}
 		if c.UniFi.StateDir != "" || len(c.Ports) > 0 || c.Companion.LogicalUplink != nil || c.ReportWANMedia || c.ReportWANLease || c.WANMonitor != nil || c.IPFIX != nil || c.SNMP != nil || c.UniFi.VirtualWANReassignment {

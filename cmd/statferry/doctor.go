@@ -22,6 +22,10 @@ func runDoctor(ctx context.Context, path string, stdout io.Writer) int {
 		return 1
 	}
 	fmt.Fprintln(stdout, "PASS Configuration and local file/access checks (no state write probe)")
+	if err := resolveSwitchPorts(ctx, &settings); err != nil {
+		fmt.Fprintln(stdout, "FAIL Switch mapping:", err)
+		return 1
+	}
 	failed := false
 	collector, err := routeros.New(settings.RouterOS, settings.Polling)
 	if err != nil {

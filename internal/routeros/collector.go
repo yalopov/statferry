@@ -357,7 +357,7 @@ func (c *Collector) Poll(parent context.Context) (result telemetry.Sample, resul
 		source = ""
 	}
 	if !conn.failed && ctx.Err() == nil {
-		s.observePhysicalLinks(interfaces, speedSources, source, c.reportWANMedia, inventory)
+		s.observePhysicalLinks(interfaces, speedSources, source, c.reportWANMedia || (c.companion != nil && len(c.companion.gateway) == 0), inventory)
 	}
 	lan := c.routedLAN(sample.CompanionLAN, physicalClientPorts, names, routes)
 	wiredIPv4Poll := !conn.failed && ctx.Err() == nil &&

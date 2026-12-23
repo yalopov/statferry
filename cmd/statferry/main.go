@@ -107,6 +107,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	settings.ReportWANMedia = settings.ReportWANMedia || *reportWANMedia
+	if !*initCompanion {
+		if err := resolveSwitchPorts(ctx, &settings); err != nil {
+			logger.Error("switch mapping failed", "reason", err.Error())
+			return 1
+		}
+	}
 	var autoMapping *routeros.AutoMapping
 	if settings.AutomaticGateway() && !*initCompanion {
 		discovery, err := routeros.New(settings.RouterOS, settings.Polling)
@@ -305,6 +311,13 @@ func runMeasured(ctx context.Context, settings config.Config, state *identity.St
 			current.CompanionLAN = &[8]string{}
 		}
 		return current
+	}
+	if settings.StandaloneSwitch() && settings.Companion.MetricsListen != "" {
+		server, err := serveSwitchMetrics(settings.Companion, snapshot)
+		if err != nil {
+			return err
+		}
+		defer server.Close()
 	}
 	var client *unifi.Client
 	if settings.StandaloneSwitch() {

@@ -372,3 +372,23 @@ A port flag alone does not establish a topology peer. Use a new state
 volume when switching profiles. Keep the old volume to restore the
 previous identity. The management Ethernet port is outside this profile.
 See the [isolated test results](adr/0021-aggregation-profile.md).
+
+### Standalone telemetry options
+
+For the Aggregation profile, replace the explicit ports list with
+`crs309_uplink: 1` to discover the eight factory SFP+ names at startup.
+Set the number to the physical uplink slot. Restart after renaming ports.
+Enable `routeros.port_speed` for link speed and available optical sensors.
+The following fields are optional within the standalone companion block.
+
+```yaml
+  hostname: lab-switch
+  management_ip: 192.0.2.45
+  metrics_listen: 127.0.0.1:9090
+```
+
+The IP and hostname are advertised metadata. They do not change RouterOS.
+The HTTP /metrics endpoint has no authentication. Restrict access to your
+scraper. statferry_fresh reports sample freshness, and remaining measurements
+are omitted when stale. A learned MAC count describes forwarding entries,
+including clients behind other switches.

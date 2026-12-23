@@ -24,9 +24,18 @@ type wiredMAC struct {
 }
 
 func buildCompanionPayload(record identity.Record, key string, ports []config.LANPort, wiredClients bool, started, now time.Time, snapshot func(time.Time) telemetry.Snapshot, peerMAC string) ([]byte, error) {
+	return buildSwitchPayload(record, key, ports, wiredClients, started, now, snapshot, peerMAC, config.Companion{})
+}
+func buildSwitchPayload(record identity.Record, key string, ports []config.LANPort, wiredClients bool, started, now time.Time, snapshot func(time.Time) telemetry.Snapshot, peerMAC string, settings config.Companion) ([]byte, error) {
 	fields := informIdentity(record, key, now)
 	fields["model_display"], fields["version"] = "Switch Flex 2.5G 8 PoE", companionFirmwareVersion
 	fields["hostname"], fields["ip"] = "StatFerry-LAN", "192.0.2.3"
+	if settings.ManagementIP != "" {
+		fields["ip"] = settings.ManagementIP
+	}
+	if settings.Hostname != "" {
+		fields["hostname"] = settings.Hostname
+	}
 	aggregation := record.Model == identity.AggregationModel
 	count, uplink := companionPortCount, companionUplinkSlot
 	if aggregation {
@@ -44,6 +53,9 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 		return json.Marshal(fields)
 	}
 	fields["name"] = "StatFerry LAN"
+	if settings.Hostname != "" {
+		fields["name"] = settings.Hostname
+	}
 	fields["ethernet_table"] = []map[string]any{{"mac": record.MAC, "name": "eth0", "num_port": count}}
 
 	var sources [8]string
@@ -59,6 +71,9 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 			fields["has_temperature"] = true
 			fields["general_temperature"] = *measured.DeviceTemperatureC
 		}
+	}
+	if settings.Standalone && measured.Freshness == telemetry.Fresh && measured.Resources != nil {
+		populateResourceStats(fields, *measured.Resources, int64(measured.Resources.Uptime/time.Second))
 	}
 	if !aggregation && measured.Freshness == telemetry.Fresh && measured.PoEBudgetWatts != nil {
 		fields["total_max_power"] = *measured.PoEBudgetWatts
@@ -107,6 +122,20 @@ func buildCompanionPayload(record identity.Record, key string, ports []config.LA
 				if stats, found := measured.Interface(source); found {
 					addPortStats(row, stats)
 					addPortSTP(row, stats)
+					if sfp := stats.SFP; aggregation && sfp != nil && stats.LinkState == telemetry.LinkUp {
+						if sfp.RXPowerDBm != nil {
+							row["sfp_rxpower"] = *sfp.RXPowerDBm
+						}
+						if sfp.TXPowerDBm != nil {
+							row["sfp_txpower"] = *sfp.TXPowerDBm
+						}
+						if sfp.TemperatureC != nil {
+							row["sfp_temperature"] = *sfp.TemperatureC
+						}
+						if sfp.Vendor != "" {
+							row["sfp_vendor"] = sfp.Vendor
+						}
+					}
 					if stats.LoopProtected && stats.LinkState == telemetry.LinkDown {
 						// Observed Loop Protect shutdown, not an instruction
 						// to recover the port or a general health score.
